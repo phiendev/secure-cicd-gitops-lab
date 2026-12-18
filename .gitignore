@@ -59,6 +59,7 @@ configs/*.local.*
 trivy-*.json
 gitleaks-report.*
 sonar-*.json
+.trivy-image.tar
 .testcontainers/
 
 # ---------------------------------------------------------------------------

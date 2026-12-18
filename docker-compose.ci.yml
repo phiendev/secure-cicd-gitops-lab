@@ -1,0 +1,103 @@
+name: secure-cicd-gitops-lab-ci
+
+services:
+  sonar-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: sonar
+      POSTGRES_DB: sonarqube
+    volumes:
+      - sonar-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sonar -d sonarqube"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    networks:
+      - ci
+
+  sonarqube:
+    image: sonarqube:26.12.0.136340-community
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonarqube
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: sonar
+    ports:
+      - "9000:9000"
+    volumes:
+      - sonarqube-data:/opt/sonarqube/data
+      - sonarqube-extensions:/opt/sonarqube/extensions
+      - sonarqube-logs:/opt/sonarqube/logs
+    depends_on:
+      sonar-db:
+        condition: service_healthy
+    networks:
+      - ci
+
+  sonar-init:
+    image: curlimages/curl:8.24.0
+    user: root
+    entrypoint: ["/bin/sh", "/scripts/init-sonar.sh"]
+    environment:
+      SONAR_URL: http://sonarqube:9000
+      SONAR_ADMIN_USER: admin
+      SONAR_ADMIN_PASSWORD: ${SONAR_ADMIN_PASSWORD:-SonarLocal123!}
+    volumes:
+      - ./ci/sonar/init-sonar.sh:/scripts/init-sonar.sh:ro
+      - sonar-token:/token
+    depends_on:
+      - sonarqube
+    restart: "no"
+    networks:
+      - ci
+
+  jenkins:
+    build:
+      context: .
+      dockerfile: ci/jenkins/Dockerfile
+    user: root
+    environment:
+      JAVA_OPTS: >-
+        -Djenkins.install.runSetupWizard=false
+        -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true
+      JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:-admin}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-admin}
+      JENKINS_GIT_BRANCH: ${JENKINS_GIT_BRANCH:-*/main}
+      WORKSPACE_VOLUME: secure-cicd-gitops-lab-ci-workspace
+      SONAR_HOST_URL: http://sonarqube:9000
+      CI_DOCKER_NETWORK: secure-cicd-gitops-lab-ci-network
+      SKIP_PUSH: "true"
+    ports:
+      - "8085:8080"
+    volumes:
+      - jenkins-home:/var/jenkins_home
+      - jenkins-workspace:/var/jenkins_home/workspace
+      - .:/src/secure-cicd-gitops-lab:ro
+      - ./ci/jenkins/init.groovy:/var/jenkins_home/init.groovy.d/init.groovy:ro
+      - sonar-token:/run/sonar:ro
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+    depends_on:
+      sonar-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/login >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks:
+      - ci
+
+networks:
+  ci:
+    name: secure-cicd-gitops-lab-ci-network
+
+volumes:
+  jenkins-home:
+  jenkins-workspace:
+    name: secure-cicd-gitops-lab-ci-workspace
+  sonar-db-data:
+  sonarqube-data:
+  sonarqube-extensions:
+  sonarqube-logs:
+  sonar-token:
