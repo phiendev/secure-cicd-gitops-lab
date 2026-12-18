@@ -1,0 +1,114 @@
+# ---------------------------------------------------------------------------
+# Go build output & tooling
+# ---------------------------------------------------------------------------
+/bin/
+/dist/
+/build/
+/tmp/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.prof
+*.pprof
+*.cover
+*.coverprofile
+coverage.out
+coverage.html
+coverage.xml
+__debug_bin*
+go.work
+go.work.sum
+
+# ---------------------------------------------------------------------------
+# Local environment & secrets — never commit
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+.envrc
+secrets/
+.secrets/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.jks
+*.keystore
+kubeconfig
+*.kubeconfig
+.kube/
+.aws/
+.ssh/
+configs/local.*
+configs/*.local.*
+
+# ---------------------------------------------------------------------------
+# Test, coverage & security scan artifacts
+# ---------------------------------------------------------------------------
+/reports/
+/artifacts/
+/scan-results/
+*.sarif
+*.junit.xml
+*.report
+trivy-*.json
+gitleaks-report.*
+sonar-*.json
+.testcontainers/
+
+# ---------------------------------------------------------------------------
+# Helm / Kubernetes / GitOps local output
+# ---------------------------------------------------------------------------
+deploy/helm/**/charts/
+*.tgz
+*.rendered.yaml
+/rendered/
+.helm/
+.kube/cache/
+
+# ---------------------------------------------------------------------------
+# Terraform / IaC (if added later)
+# ---------------------------------------------------------------------------
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+crash.log
+
+# ---------------------------------------------------------------------------
+# Logs & local runtime data
+# ---------------------------------------------------------------------------
+*.log
+logs/
+pgdata/
+postgres-data/
+/data/
+*.pid
+
+# ---------------------------------------------------------------------------
+# IDE / editor
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/
+.fleet/
+*.iml
+*.swp
+*.swo
+*~
+*.bak
+
+# ---------------------------------------------------------------------------
+# OS files
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Keep placeholder files in empty directories
+!**/.gitkeep
