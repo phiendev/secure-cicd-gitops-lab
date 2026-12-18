@@ -1,0 +1,13 @@
+scan:
+  scanners:
+    - vuln
+    - secret
+
+severity:
+  - HIGH
+  - CRITICAL
+
+vulnerability:
+  ignore-unfixed: true
+
+exit-code: 1

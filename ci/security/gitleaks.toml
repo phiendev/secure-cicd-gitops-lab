@@ -1,0 +1,11 @@
+title = "secure-cicd-gitops-lab"
+
+[extend]
+useDefault = true
+
+# The example env file is tracked and intentionally contains local dummy values.
+[[allowlists]]
+description = "Dummy credentials in the example env file"
+paths = [
+  '''configs/\.env\.example''',
+]
