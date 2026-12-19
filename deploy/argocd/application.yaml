@@ -14,6 +14,8 @@ spec:
     helm:
       releaseName: secure-api
       values: |
+        image:
+          tag: "823c42c926c1"
         imagePullSecrets:
           - name: ghcr-pull
         database:
