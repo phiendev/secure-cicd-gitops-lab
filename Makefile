@@ -19,7 +19,7 @@ CI_COMPOSE ?= docker compose -f docker-compose.ci.yml
 JENKINS_GIT_BRANCH ?= */$(shell git rev-parse --abbrev-ref HEAD)
 
 .DEFAULT_GOAL := help
-.PHONY: help run db-up db-down db-reset db-migrate-up db-migrate-down db-migrate-version ci-up ci-down ci-reset ci-build docker-build scan-secrets scan-image build fmt fmt-check vet test test-race test-integration test-cover tidy check clean
+.PHONY: help run db-up db-down db-reset db-migrate-up db-migrate-down db-migrate-version ci-up ci-down ci-reset ci-build docker-build helm-lint helm-template scan-secrets scan-image build fmt fmt-check vet test test-race test-integration test-cover tidy check clean
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "; printf "\nUsage:\n  make \033[36m<target>\033[0m\n\nTargets:\n"} /^[a-zA-Z_-]+:.*?## / { printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -66,6 +66,12 @@ ci-build: ## Trigger the Jenkins pipeline job
 
 docker-build: ## Build the container image (IMAGE:TAG)
 	docker build -t $(IMAGE):$(TAG) .
+
+helm-lint: ## Lint the Helm chart
+	helm lint deploy/helm/secure-api
+
+helm-template: ## Render the Helm chart manifests
+	helm template secure-api deploy/helm/secure-api
 
 scan-secrets: ## Scan git history for secrets with Gitleaks
 	docker run --rm \
