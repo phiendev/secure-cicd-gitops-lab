@@ -1,0 +1,30 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/title: Disallow Latest Image Tags
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Images must be pinned to an immutable version (tag or digest) so that
+      deployed workloads are reproducible and reviewed.
+spec:
+  validationActions:
+    - Deny
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: only-secure-cicd-lab
+      expression: "request.namespace == 'secure-cicd-lab'"
+  validations:
+    - message: "Using the 'latest' image tag is not allowed. Pin an explicit version or digest."
+      expression: >-
+        object.spec.containers.all(c, has(c.image) && c.image.contains(':') && !c.image.endsWith(':latest')) &&
+        (!has(object.spec.initContainers) ||
+          object.spec.initContainers.all(c, has(c.image) && c.image.contains(':') && !c.image.endsWith(':latest')))

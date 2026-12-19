@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: secure-cicd-gitops-lab
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/phiendev/secure-cicd-gitops-lab.git
+    targetRevision: main
+    path: deploy/helm/secure-api
+    helm:
+      releaseName: secure-api
+      values: |
+        imagePullSecrets:
+          - name: ghcr-pull
+        database:
+          existingSecret: secure-api-db
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: secure-cicd-lab
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

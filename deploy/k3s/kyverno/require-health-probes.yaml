@@ -1,0 +1,38 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-health-probes
+  annotations:
+    policies.kyverno.io/title: Require Health Probes
+    policies.kyverno.io/category: Reliability
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Every container must expose liveness and readiness HTTP probes on
+      /healthz so the platform can restart unhealthy pods and withhold traffic
+      from unready ones.
+spec:
+  validationActions:
+    - Deny
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: only-secure-cicd-lab
+      expression: "request.namespace == 'secure-cicd-lab'"
+  validations:
+    - message: "Every container must define livenessProbe and readinessProbe on httpGet /healthz."
+      expression: >-
+        object.spec.containers.all(c,
+          has(c.livenessProbe) &&
+          has(c.livenessProbe.httpGet) &&
+          has(c.livenessProbe.httpGet.path) &&
+          c.livenessProbe.httpGet.path == '/healthz' &&
+          has(c.readinessProbe) &&
+          has(c.readinessProbe.httpGet) &&
+          has(c.readinessProbe.httpGet.path) &&
+          c.readinessProbe.httpGet.path == '/healthz'
+        )

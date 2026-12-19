@@ -1,0 +1,10 @@
+Secure API is deployed as {{ include "secure-api.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+Port-forward and check health:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "secure-api.fullname" . }} 8080:{{ .Values.service.port }}
+  curl http://127.0.0.1:8080/healthz
+{{- if not .Values.database.existingSecret }}
+
+This chart created the database Secret from `database.url`.
+For production, pre-create a Secret and set `database.existingSecret`.
+{{- end }}

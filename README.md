@@ -3,8 +3,9 @@
 A Go service built with Clean Architecture + DDD + Hexagonal boundaries, delivered through a
 secure CI/CD pipeline: Jenkins → security gates → container image → Helm → ArgoCD → K3s.
 
-> The API, container image and local Jenkins + SonarQube CI stack are implemented.
-> Helm chart, Kyverno policies and ArgoCD application on K3s are next.
+> The API, container image, local Jenkins + SonarQube CI stack, Helm chart,
+> Kyverno policies and ArgoCD Application are implemented and validated on a
+> local K3s (k3d) cluster.
 
 ## Quick start
 
@@ -82,7 +83,7 @@ Unit tests live next to Go packages (`*_test.go`); cross-package integration and
 ├── migrations/                     # database migrations
 ├── deploy/
 │   ├── helm/secure-api/            # Helm chart (+ templates/)
-│   ├── k8s/kyverno/                # admission policies
+│   ├── k3s/kyverno/                # admission policies
 │   └── argocd/                     # GitOps application manifests
 ├── ci/
 │   ├── jenkins/                    # Jenkinsfile, Dockerfile, init.groovy, trigger script
@@ -98,10 +99,100 @@ Unit tests live next to Go packages (`*_test.go`); cross-package integration and
 └── docs/                           # architecture, ADRs, runbooks, diagrams
 ```
 
+## Kubernetes delivery (Helm, Kyverno, ArgoCD)
+
+The manifests are standard Kubernetes API objects and run on K3s or any other
+Kubernetes cluster. On macOS, a lightweight local K3s cluster is available via
+k3d (`brew install k3d`):
+
+```sh
+k3d cluster create secure-cicd-lab --wait
+kubectl config use-context k3d-secure-cicd-lab
+k3d image import -c secure-cicd-lab <image>   # or import via ctr for multi-arch
+```
+
+`deploy/helm/secure-api` is a hardened chart with non-root pods, read-only root
+filesystem, all capabilities dropped, RuntimeDefault seccomp, disabled service
+account token automount, probes, resource limits, a default-deny ingress
+NetworkPolicy, and support for `image.digest` / `database.existingSecret`.
+
+```sh
+make helm-lint
+make helm-template
+
+# Local install; create the database Secret first (production-style):
+kubectl create namespace secure-cicd-lab
+kubectl -n secure-cicd-lab create secret generic secure-api-db \
+  --from-literal=DATABASE_URL='postgres://postgres:postgres@secure-api-postgres:5432/findings?sslmode=disable'
+helm upgrade --install secure-api deploy/helm/secure-api -n secure-cicd-lab \
+  --set image.tag=<commit-sha> --set database.existingSecret=secure-api-db
+```
+
+Kyverno `ValidatingPolicy` guardrails in `deploy/k3s/kyverno/` apply to
+`secure-cicd-lab` pods: require non-latest image tags, hardened pod security
+context, CPU/memory requests+limits, and HTTP `/healthz` liveness/readiness
+probes. Apply them after installing Kyverno (v1.20+ policies API):
+
+```sh
+kubectl apply -f deploy/k3s/kyverno/
+```
+
+Install ArgoCD (includes the Web UI/API in `argocd-server`) and apply the
+Application that syncs the Helm chart from `main` into `secure-cicd-lab` with
+automated prune/self-heal:
+
+```sh
+helm repo add argo https://argoproj.github.io/argo-helm
+helm repo update argo
+helm upgrade --install argocd argo/argo-cd -n argocd --create-namespace --wait
+kubectl -n argocd port-forward svc/argocd-server 8080:443
+# UI: https://localhost:8080 (user admin); password:
+argocd admin initial-password -n argocd
+
+kubectl apply -f deploy/argocd/application.yaml
+```
+
+### Private GitHub repo and GHCR package
+
+For a private repo, give ArgoCD a Git credential (PAT with repository read access):
+
+```sh
+kubectl -n argocd create secret generic secure-cicd-gitops-lab-repo \
+  --from-literal=type=git \
+  --from-literal=url=https://github.com/phiendev/secure-cicd-gitops-lab.git \
+  --from-literal=username=<github-user> \
+  --from-literal=password=<github-pat> \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n argocd label --overwrite secret secure-cicd-gitops-lab-repo \
+  argocd.argoproj.io/secret-type=repository
+```
+
+For a private GHCR package, create the image pull secret referenced by the
+Application (`imagePullSecrets: ghcr-pull`; PAT needs `read:packages`):
+
+```sh
+kubectl create namespace secure-cicd-lab --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n secure-cicd-lab create secret docker-registry ghcr-pull \
+  --docker-server=ghcr.io \
+  --docker-username=<github-user> \
+  --docker-password=<github-pat> \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+The chart also expects `secure-api-db` (Secret with `DATABASE_URL`) to exist in
+`secure-cicd-lab`; the Application sets `database.existingSecret` so credentials
+stay out of Git. Set `image.tag` to the pushed GHCR tag in the Application
+`helm.values` (or in `values.yaml`) before syncing.
+
+The chart expects an external Postgres database (the app reads `DATABASE_URL`)
+with migrations from `migrations/` applied before rollout. Set the image tag or
+digest to an image already pushed to GHCR; the GHCR push stage is enabled when
+the repo exists and `SKIP_PUSH=false` with Jenkins credential `ghcr-credentials`.
+
 ## Next steps
 
 - [x] `go mod init` and implement the API following the layer boundaries above
 - [x] Local Docker-based dev environment
 - [x] Jenkins pipeline with SAST, dependency/image scan, secret scan
-- [ ] Helm chart + Kyverno policies + ArgoCD application on K3s
+- [x] Helm chart + Kyverno policies + ArgoCD application (validated on local K3s via k3d)
 - [ ] Architecture diagram, security-controls doc and demo evidence in `docs/`
